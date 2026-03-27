@@ -11,6 +11,7 @@ class PostgresDispatcher extends winston.Transport {
     constructor(options) {
         super();
         this.options = options;
+        this.isHealthy = true;
         if (!this.options.postgresUrl) {
             throw new Error('You have to define url connection string');
         }
@@ -61,7 +62,11 @@ class PostgresDispatcher extends winston.Transport {
             ${this.client(this.tableFields[1])} character varying,
             ${this.client(this.tableFields[2])} json,
             ${this.client(this.tableFields[3])} timestamp without time zone DEFAULT NOW()
-        );`;
+        );`
+            .catch((error) => {
+                this.isHealthy = false;
+                console.error('Postgres dispatcher init failed:', error.message || error);
+            });
     }
     log(level, msg, meta, callback) {
         const log = {
@@ -73,20 +78,18 @@ class PostgresDispatcher extends winston.Transport {
     
           const logQuery = async () => {
             await this.client`INSERT INTO ${this.client(this.tableName)} ${this.client(log, ...this.tableFields)}`;
-            callback();
           };
-    
-          logQuery((error) => {
-            if (error) {
-                console.log(error);
-                callback(false);
-            }
-            console.log("Passs");
-             callback(true);
-          });
+
+          logQuery()
+            .then(() => callback())
+            .catch((error) => {
+                this.isHealthy = false;
+                console.error('Postgres dispatcher log failed:', error.message || error);
+                callback(error);
+            });
     }
     health(callback) {
-        callback(true);
+        callback(this.isHealthy);
     }
 }
 

@@ -5,3 +5,8 @@ coverage
 .audit.json
 telemetry-*.log
 mochawesome-report
+
+
+.env
+private_key.pem
+public_key.pem
