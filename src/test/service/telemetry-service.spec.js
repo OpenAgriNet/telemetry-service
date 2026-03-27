@@ -11,6 +11,8 @@ describe('telemetry Service', () => {
     beforeEach(() => {
         delete require.cache[require.resolve(envVariablesPath)] // deleting cached envVariables to test different configurations
         delete require.cache[require.resolve(telemetryServicePath)] // deleting cached telemetryService to test different configurations
+        process.env.telemetry_proxy_url = 'https://proxy.example.com/telemetry';
+        process.env.telemetry_proxy_allowed_hosts = 'proxy.example.com';
         req = sinon.stub({header: () => true, get: () => 'header', body: {}});
         res = sinon.stub({status: () =>{}, json: ()=>{}});
         date = sinon.useFakeTimers();
@@ -19,6 +21,8 @@ describe('telemetry Service', () => {
 
     afterEach(() => {
         fakePostMethod.restore(); // Unwraps the spy
+        delete process.env.telemetry_proxy_url;
+        delete process.env.telemetry_proxy_allowed_hosts;
     });
 
     it('should return telemetryService with dispatch/health methods', function () {
@@ -148,6 +152,7 @@ describe('telemetry Service', () => {
         process.env.telemetry_proxy_enabled = 'false';
         process.env.telemetry_log_level = 'info';
         process.env.telemetry_local_storage_type = 'kafka';
+        req.body = { events: [] };
         telemetryService = require(telemetryServicePath);
         sinon.stub(telemetryService.dispatcher, 'dispatch').callsFake((message, body, cb) => cb(null, {body: {}}));
         telemetryService.dispatch(req, res);
@@ -170,6 +175,7 @@ describe('telemetry Service', () => {
         process.env.telemetry_proxy_enabled = 'false';
         process.env.telemetry_log_level = 'info';
         process.env.telemetry_local_storage_type = 'kafka';
+        req.body = { events: [] };
         telemetryService = require(telemetryServicePath);
         sinon.stub(telemetryService.dispatcher, 'dispatch').callsFake((message, body, cb) => cb('not found', {body: {}}));
         telemetryService.dispatch(req, res);
@@ -179,10 +185,10 @@ describe('telemetry Service', () => {
         sinon.assert.calledOnce(res.status);
         sinon.assert.calledOnce(res.json);
         sinon.assert.calledWith(res.json, {
-            id: 'api.telemetry',
+            id: 'api.observability',
             ver: '1.0',
             ets: 0,
-            params: { err: 'not found' },
+            params: { err: 'Internal server error' },
             responseCode: 'SERVER_ERROR'
         });
     });
@@ -192,6 +198,7 @@ describe('telemetry Service', () => {
         process.env.telemetry_proxy_enabled = 'true';
         process.env.telemetry_log_level = 'info';
         process.env.telemetry_local_storage_type = 'kafka';
+        req.body = { events: [] };
         telemetryService = require(telemetryServicePath);
         fakePostMethod.callsFake(({}, cb) => { cb(null, { body: {mes: 'success' }})});
         sinon.stub(telemetryService.dispatcher, 'dispatch').callsFake((message, body, cb) => cb(null, {body: {}}));
@@ -215,6 +222,7 @@ describe('telemetry Service', () => {
         process.env.telemetry_proxy_enabled = 'true';
         process.env.telemetry_log_level = 'info';
         process.env.telemetry_local_storage_type = 'kafka';
+        req.body = { events: [] };
         telemetryService = require(telemetryServicePath);
         fakePostMethod.callsFake(({}, cb) => { cb({ mes: 'proxy failed' }, null )});
         sinon.stub(telemetryService.dispatcher, 'dispatch').callsFake((message, body, cb) => cb(null, {body: {}}));
@@ -238,6 +246,7 @@ describe('telemetry Service', () => {
         process.env.telemetry_proxy_enabled = 'true';
         process.env.telemetry_log_level = 'info';
         process.env.telemetry_local_storage_type = 'kafka';
+        req.body = { events: [] };
         telemetryService = require(telemetryServicePath);
         fakePostMethod.callsFake(({}, cb) => { cb(null, { body: {mes: 'success' }})});
         telemetryService.dispatch(req, res);
@@ -260,6 +269,7 @@ describe('telemetry Service', () => {
         process.env.telemetry_proxy_enabled = 'true';
         process.env.telemetry_log_level = 'info';
         process.env.telemetry_local_storage_type = 'kafka';
+        req.body = { events: [] };
         telemetryService = require(telemetryServicePath);
         fakePostMethod.callsFake(({}, cb) => { cb('proxy failed', null )});
         telemetryService.dispatch(req, res);
@@ -269,10 +279,10 @@ describe('telemetry Service', () => {
         sinon.assert.calledOnce(res.status);
         sinon.assert.calledOnce(res.json);
         sinon.assert.calledWith(res.json, {
-            id: 'api.telemetry',
+            id: 'api.observability',
             ver: '1.0',
             ets: 0,
-            params: { err: 'proxy failed' },
+            params: { err: 'Internal server error' },
             responseCode: 'SERVER_ERROR'
         });
     });
@@ -282,6 +292,7 @@ describe('telemetry Service', () => {
         process.env.telemetry_proxy_enabled = 'false';
         process.env.telemetry_log_level = 'info';
         process.env.telemetry_local_storage_type = 'kafka';
+        req.body = { events: [] };
         telemetryService = require(telemetryServicePath);
         telemetryService.dispatch(req, res);
         expect(telemetryService.dispatcher).to.equal(undefined);
@@ -295,6 +306,82 @@ describe('telemetry Service', () => {
             ets: 0,
             params: { err: 'Configuration error' },
             responseCode: 'SERVER_ERROR'
+        });
+    });
+
+    it('should send error when proxy host is not in allowlist in proxy-only mode', function () {
+        process.env.telemetry_local_storage_enabled = 'false';
+        process.env.telemetry_proxy_enabled = 'true';
+        process.env.telemetry_log_level = 'info';
+        process.env.telemetry_local_storage_type = 'kafka';
+        process.env.telemetry_proxy_url = 'https://blocked.example.com/telemetry';
+        process.env.telemetry_proxy_allowed_hosts = 'proxy.example.com';
+        req.body = { events: [] };
+        telemetryService = require(telemetryServicePath);
+
+        telemetryService.dispatch(req, res);
+
+        sinon.assert.notCalled(request.post);
+        sinon.assert.calledWith(res.status, 500);
+        sinon.assert.calledOnce(res.json);
+        sinon.assert.calledWith(res.json, {
+            id: 'api.observability',
+            ver: '1.0',
+            ets: 0,
+            params: { err: 'Proxy URL host not in allowlist' },
+            responseCode: 'SERVER_ERROR'
+        });
+    });
+
+    it('should disable redirects for proxy requests', function () {
+        process.env.telemetry_local_storage_enabled = 'false';
+        process.env.telemetry_proxy_enabled = 'true';
+        process.env.telemetry_log_level = 'info';
+        process.env.telemetry_local_storage_type = 'kafka';
+        process.env.telemetry_proxy_url = 'https://proxy.example.com/telemetry';
+        process.env.telemetry_proxy_allowed_hosts = 'proxy.example.com';
+        telemetryService = require(telemetryServicePath);
+
+        const options = telemetryService.getProxyRequestObj(req, '{}');
+
+        expect(options.followRedirect).to.equal(false);
+    });
+
+    it('should return bad request when payload is not an object', function () {
+        process.env.telemetry_local_storage_enabled = 'true';
+        process.env.telemetry_proxy_enabled = 'false';
+        req.body = 'invalid';
+        telemetryService = require(telemetryServicePath);
+
+        telemetryService.dispatch(req, res);
+
+        sinon.assert.notCalled(request.post);
+        sinon.assert.calledWith(res.status, 400);
+        sinon.assert.calledWith(res.json, {
+            id: 'api.observability',
+            ver: '1.0',
+            ets: 0,
+            params: { err: 'Invalid payload: must be a JSON object' },
+            responseCode: 'BAD_REQUEST'
+        });
+    });
+
+    it('should return bad request when events is not an array', function () {
+        process.env.telemetry_local_storage_enabled = 'true';
+        process.env.telemetry_proxy_enabled = 'false';
+        req.body = { id: 'ekstep.telemetry' };
+        telemetryService = require(telemetryServicePath);
+
+        telemetryService.dispatch(req, res);
+
+        sinon.assert.notCalled(request.post);
+        sinon.assert.calledWith(res.status, 400);
+        sinon.assert.calledWith(res.json, {
+            id: 'api.observability',
+            ver: '1.0',
+            ets: 0,
+            params: { err: 'Invalid payload: events array required' },
+            responseCode: 'BAD_REQUEST'
         });
     });
 })

@@ -1,4 +1,4 @@
-FROM node:8.11-alpine as builder
+FROM node:20-alpine as builder
 
 # create app directory in container
 RUN mkdir -p /app
@@ -18,7 +18,7 @@ RUN npm install
 # copy all file from current dir to /app in container
 COPY . /app/
 
-FROM node:8.11-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 

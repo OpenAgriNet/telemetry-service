@@ -1,6 +1,5 @@
 const winston = require('winston'),
     kafka = require('kafka-node'),
-    _ = require('lodash'),
     HighLevelProducer = kafka.HighLevelProducer,
     defaultOptions = {
         kafkaHost: 'localhost:9092',
@@ -12,7 +11,13 @@ class KafkaDispatcher extends winston.Transport {
     constructor(options) {
         super();
         this.name = 'kafka';
-        this.options = _.assignInWith(defaultOptions, options, (objValue, srcValue) => srcValue ? srcValue : objValue);
+        const safeOptions = Object.keys(options || {}).reduce((acc, key) => {
+            if (Object.prototype.hasOwnProperty.call(options, key) && options[key]) {
+                acc[key] = options[key];
+            }
+            return acc;
+        }, {});
+        this.options = Object.assign({}, defaultOptions, safeOptions);
         this.client = new kafka.KafkaClient({
             kafkaHost: this.options.kafkaHost,
             maxAsyncRequests: this.options.maxAsyncRequests
