@@ -1,5 +1,6 @@
 const winston = require('winston');
 require('winston-daily-rotate-file');
+const log = require('../logger');
 require('./kafka-dispatcher');
 require('./cassandra-dispatcher');
 require('./postgres-dispatcher');
@@ -25,24 +26,24 @@ class Dispatcher {
         this.options = options;
         if (this.options.dispatcher == 'kafka') {
             this.logger.add(winston.transports.Kafka, this.options);
-            console.log('Kafka transport enabled !!!');
+            log.info('dispatcher_ready', 'Kafka transport enabled', { step: 'kafka' });
         } else if (this.options.dispatcher == 'file') {
             const config = Object.assign(defaultFileOptions, this.options);
             this.logger.add(winston.transports.DailyRotateFile, config);
-            console.log('File transport enabled !!!');
+            log.info('dispatcher_ready', 'File transport enabled', { step: 'file' });
         } else if (this.options.dispatcher === 'cassandra') {
             this.logger.add(winston.transports.Cassandra, this.options);
-            console.log('Cassandra transport enabled !!!');
+            log.info('dispatcher_ready', 'Cassandra transport enabled', { step: 'cassandra' });
         }
         else if (this.options.dispatcher === 'postgres') {
             this.logger.add(winston.transports.PostgresDB, this.options);
-            console.log('PostgreSQL transport enabled !!!');
+            log.info('dispatcher_ready', 'PostgreSQL transport enabled', { step: 'postgresql' });
         }
         else { // Log to console
             this.options.dispatcher = 'console'
             const config = Object.assign({ json: true, stringify: (obj) => JSON.stringify(obj) }, this.options);
             this.logger.add(winston.transports.Console, config);
-            console.log('Console transport enabled !!!');
+            log.info('dispatcher_ready', 'Console transport enabled', { step: 'console' });
         }
 
     }

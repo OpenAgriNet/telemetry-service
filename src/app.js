@@ -2,11 +2,29 @@
   cluster = require('express-cluster'),
   cookieParser = require('cookie-parser'),
   rateLimit = require('express-rate-limit'),
-  logger = require('morgan'),
+  log = require('./logger'),
   bodyParser = require('body-parser'),
   envVariables = require('./envVariables'),
   port = envVariables.port,
   threads = envVariables.threads;
+
+// Replaces morgan: 2xx/3xx at info (off in prod), 4xx warn, 5xx error, one JSON line each.
+const accessLog = (req, res, next) => {
+  const start = Date.now();
+  res.on('finish', () => {
+    if (res.locals && res.locals.logged) return; // handler already logged this failure
+    const status = res.statusCode;
+    const level = status >= 500 ? 'error' : status >= 400 ? 'warn' : 'info';
+    log[level]('http_request', 'request finished', {
+      request_id: req.get('x-request-id'),
+      step: req.method + ' ' + String(req.originalUrl || '').split('?')[0].slice(0, 100),
+      status: status,
+      outcome: status >= 500 ? 'error' : status >= 400 ? 'rejected' : 'success',
+      duration_ms: Date.now() - start,
+    });
+  });
+  next();
+};
 
 const createAppServer = () => {
   const app = express();
@@ -48,7 +66,7 @@ const createAppServer = () => {
     return next();
   })
   app.use(bodyParser.json({ limit: '5mb' }));
-  app.use(logger('dev'));
+  app.use(accessLog);
   app.use(express.json());
   app.use(bodyParser.urlencoded({ extended: false }));
   app.use(cookieParser());
@@ -61,9 +79,11 @@ const createAppServer = () => {
 /*if (process.env.node_env !== 'test') {
   cluster((worker) => {
     const app = createAppServer();
-    return app.listen(port, () => console.log(`telemetry services cluster is running on port ${port} with ${process.pid} pid`));
+    return app.listen(port, () => log.info('service_started', 'listening', { port: Number(port) }));
   }, { count: threads });
 } else {*/
   const app = createAppServer();
-  app.listen(port, () => console.log(`telemetry services is running in test env on port ${port} with ${process.pid} pid`));
+  app.listen(port, () => log.info('service_started', 'listening', { port: Number(port) }));
 //}
+
+process.on('unhandledRejection', (err) => log.error('unhandled_rejection', 'unhandled promise rejection', Object.assign({ outcome: 'error' }, log.errorFields(err))));

@@ -1,7 +1,8 @@
 const uuidv1 = require('uuid/v1'),
     request = require('request'),
     DispatcherClass = require('../dispatcher/dispatcher').Dispatcher,
-    config = require('../envVariables');
+    config = require('../envVariables'),
+    log = require('../logger');
 
 // TODO: Make this efficient. Implementation to be similar to typesafe config. Right now one configuration holds 
 // together all supported transport configurations
@@ -12,7 +13,6 @@ class TelemetryService {
         this.dispatcher = this.config.localStorageEnabled === 'true' ? new Dispatcher(config) : undefined;
     }
     dispatch(req, res) {
-        console.log("dispatch-----");
         const message = req.body;
         const validationError = this.validateTelemetryPayload(message);
         if (validationError) {
@@ -37,12 +37,11 @@ class TelemetryService {
                 // Store locally and proxy to the specified URL. If the proxy fails ignore the error as the local storage is successful. Do a sync later
                 try {
                     const options = this.getProxyRequestObj(req, data);
-                    request.post(options, (err, data) => {
-                        if (err) console.error('Proxy failed:', err);
-                        else console.log('Proxy successful!  Server responded with:', data.body);
+                    request.post(options, (err) => {
+                        if (err) log.warn('telemetry_proxy_failed', 'proxy failed, stored locally', Object.assign({ request_id: req.get('x-request-id'), step: 'proxy', outcome: 'error' }, log.errorFields(err)));
                     });
                 } catch (err) {
-                    console.error('Proxy configuration blocked:', err.message);
+                    log.warn('telemetry_proxy_blocked', 'proxy configuration blocked', Object.assign({ request_id: req.get('x-request-id'), step: 'proxy', outcome: 'rejected' }, log.errorFields(err)));
                 }
                 this.dispatcher.dispatch(message.mid, data, this.getRequestCallBack(req, res));
             } else if (this.config.localStorageEnabled !== 'true' && this.config.telemetryProxyEnabled === 'true') {
@@ -84,9 +83,21 @@ class TelemetryService {
         return null;
     }
     getRequestCallBack(req, res) {
+        const start = Date.now();
+        let replied = false;
         return (err, data) => {
+            // winston 2 calls back twice when a transport fails (err, then success)
+            if (replied) return;
+            replied = true;
             if (err) {
-                console.error('Dispatch error:', err);
+                log.error('telemetry_store_failed', 'telemetry batch not stored', Object.assign({
+                    request_id: req.get('x-request-id'),
+                    step: this.config.dispatcher,
+                    outcome: 'error',
+                    status: 500,
+                    duration_ms: Date.now() - start,
+                }, log.errorFields(err)));
+                if (res.locals) res.locals.logged = true;
                 this.sendError(res, { id: 'api.observability', params: { err: 'Internal server error' } });
             }
             else {
