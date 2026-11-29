@@ -61,7 +61,7 @@ const envVariables = {
     threads: process.env.telemetry_service_threads || os.cpus().length,
     rateLimitWindowMs: toNumber(process.env.telemetry_rate_limit_window_ms, 15 * 60 * 1000),
     rateLimitMax: toNumber(process.env.telemetry_rate_limit_max, 1000),
-    postgresUrl : process.env.postgres_url || 'postgresql://postgres:kenpath$1@localhost:5432/vistaar_telemetry',
+    postgresUrl : process.env.postgres_url,
     tableName: 'winston_logs',
     postgresOptions: postgresSslEnabled
         ? {
@@ -72,5 +72,8 @@ const envVariables = {
             }
         }
         : { debug: postgresDebugLogger },
+}
+if (envVariables.localStorageEnabled === 'true' && envVariables.dispatcher === 'postgres' && !envVariables.postgresUrl) {
+    throw new Error('postgres_url is required when telemetry_local_storage_type is postgres');
 }
 module.exports = envVariables;
