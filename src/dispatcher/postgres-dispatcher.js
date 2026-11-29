@@ -2,6 +2,7 @@ const moment = require('moment');
 const postgres = require('postgres');
 const { handleCallback } = require('./helpers');
 const Knex = require('knex');
+const log = require('../logger');
 const winston = require('winston'),
     _ = require('lodash');
 
@@ -65,7 +66,7 @@ class PostgresDispatcher extends winston.Transport {
         );`
             .catch((error) => {
                 this.isHealthy = false;
-                console.error('Postgres dispatcher init failed:', error.message || error);
+                log.error('postgres_init_failed', 'winston_logs table check failed', Object.assign({ step: 'postgres', outcome: 'error' }, log.errorFields(error)));
             });
     }
     log(level, msg, meta, callback) {
@@ -84,8 +85,7 @@ class PostgresDispatcher extends winston.Transport {
             .then(() => callback())
             .catch((error) => {
                 this.isHealthy = false;
-                console.error('Postgres dispatcher log failed:', error.message || error);
-                callback(error);
+                callback(error); // logged once by the service as telemetry_store_failed
             });
     }
     health(callback) {

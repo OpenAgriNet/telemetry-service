@@ -31,6 +31,7 @@ const resolveJwtPublicKey = (value) => {
     return resolved;
 };
 const postgresSslCa = resolveFileContent(process.env.postgres_ssl_ca);
+// Local debugging only: prints every query WITH its values (telemetry content). Never set postgres_debug in prod.
 const postgresDebugLogger = postgresDebugEnabled ? console.log : undefined;
 
 const envVariables = {
@@ -66,11 +67,12 @@ const envVariables = {
     postgresOptions: postgresSslEnabled
         ? {
             debug: postgresDebugLogger,
+            onnotice: () => {},
             ssl: {
                 rejectUnauthorized: true,
                 ca: postgresSslCa
             }
         }
-        : { debug: postgresDebugLogger },
+        : { debug: postgresDebugLogger, onnotice: () => {} },
 }
 module.exports = envVariables;

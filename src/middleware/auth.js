@@ -1,11 +1,7 @@
+const log = require('../logger');
 const debugAuth = String(process.env.telemetry_auth_debug || 'false').toLowerCase() === 'true';
-const logAuthDebug = (message, details) => {
-  if (!debugAuth) return;
-  if (details) {
-    console.log(`[auth] ${message}`, details);
-    return;
-  }
-  console.log(`[auth] ${message}`);
+const logAuthDebug = (message) => {
+  if (debugAuth) log.debug('auth_debug', message, { step: 'auth' });
 };
 
 const unauthorized = (res) => res.status(401).json({
