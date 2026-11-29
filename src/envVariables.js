@@ -21,6 +21,7 @@ const envVariables = {
     threads: process.env.telemetry_service_threads || os.cpus().length,
     postgresUrl : process.env.postgres_url,
     tableName: 'winston_logs',
-    postgresOptions: {debug: console.log, ssl: { rejectUnauthorized: false }},
+    // no debug/onnotice printing: postgres.js debug echoes every INSERT with its values
+    postgresOptions: {ssl: { rejectUnauthorized: false }, onnotice: () => {}},
 }
 module.exports = envVariables;

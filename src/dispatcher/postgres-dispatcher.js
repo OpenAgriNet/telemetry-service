@@ -73,17 +73,10 @@ class PostgresDispatcher extends winston.Transport {
     
           const logQuery = async () => {
             await this.client`INSERT INTO ${this.client(this.tableName)} ${this.client(log, ...this.tableFields)}`;
-            callback();
           };
-    
-          logQuery((error) => {
-            if (error) {
-                console.log(error);
-                callback(false);
-            }
-            console.log("Passs");
-             callback(true);
-          });
+
+          // Before: a failed INSERT was an unhandled rejection and the request never got a reply.
+          logQuery().then(() => callback(), (error) => callback(error));
     }
     health(callback) {
         callback(true);

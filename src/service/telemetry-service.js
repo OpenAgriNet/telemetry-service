@@ -1,6 +1,7 @@
 const uuidv1 = require('uuid/v1'),
     request = require('request'),
-    DispatcherClass = require('../dispatcher/dispatcher').Dispatcher;
+    DispatcherClass = require('../dispatcher/dispatcher').Dispatcher,
+    log = require('../logger');
 config = require('../envVariables')
 
 // TODO: Make this efficient. Implementation to be similar to typesafe config. Right now one configuration holds 
@@ -12,7 +13,6 @@ class TelemetryService {
         this.dispatcher = this.config.localStorageEnabled === 'true' ? new Dispatcher(config) : undefined;
     }
     dispatch(req, res) {
-        console.log("dispatch-----");
         const message = req.body;
         message.did = req.get('x-device-id');
         message.channel = req.get('x-channel-id');
@@ -27,9 +27,8 @@ class TelemetryService {
             } else if (this.config.localStorageEnabled === 'true' && this.config.telemetryProxyEnabled === 'true') {
                 // Store locally and proxy to the specified URL. If the proxy fails ignore the error as the local storage is successful. Do a sync later
                 const options = this.getProxyRequestObj(req, data);
-                request.post(options, (err, data) => {
-                    if (err) console.error('Proxy failed:', err);
-                    else console.log('Proxy successful!  Server responded with:', data.body);
+                request.post(options, (err) => {
+                    if (err) log.warn('telemetry_proxy_failed', 'proxy failed, stored locally', Object.assign({ request_id: req.get('x-request-id'), step: 'proxy', outcome: 'error' }, log.errorFields(err)));
                 });
                 this.dispatcher.dispatch(message.mid, data, this.getRequestCallBack(req, res));
             } else if (this.config.localStorageEnabled !== 'true' && this.config.telemetryProxyEnabled === 'true') {
@@ -56,10 +55,23 @@ class TelemetryService {
         }
     }
     getRequestCallBack(req, res) {
+        const start = Date.now();
+        let replied = false;
         return (err, data) => {
+            // winston 2 calls back twice when a transport fails (err, then success)
+            if (replied) return;
+            replied = true;
             if (err) {
-                console.log('error', err);
-                this.sendError(res, { id: 'api.observability', params: { err: err } });
+                log.error('telemetry_store_failed', 'telemetry batch not stored', Object.assign({
+                    request_id: req.get('x-request-id'),
+                    step: this.config.dispatcher,
+                    outcome: 'error',
+                    status: 500,
+                    duration_ms: Date.now() - start,
+                }, log.errorFields(err)));
+                if (res.locals) res.locals.logged = true;
+                // never echo the error object: winston attaches the transport (with its DB url) to it
+                this.sendError(res, { id: 'api.observability', params: { err: 'Internal server error' } });
             }
             else {
                 this.sendSuccess(res, { id: 'api.observability' });
